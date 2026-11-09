@@ -178,6 +178,26 @@ def combine_university_groups(
     return dict(combined)
 
 
+def replay_old_slugs(names: Iterable[str]) -> dict[str, str]:
+    """按旧版算法重放 slug，返回 {cleaned_name: old_slug} 供生成 redirect alias。
+
+    旧逻辑对排序后的原始校名逐个取 cleaned name 计数；FileNameMap 则按 cleaned name
+    分组排序，同音组内的先后可能不同，因此不能用组下标反推历史 slug。
+    """
+    from .config import FILENAME_PREPROCESS
+    from .slug import make_pinyin_slug
+
+    counters: dict[str, int] = {}
+    old: dict[str, str] = {}
+    for name in sorted(names):
+        cleaned = sanitize_filename(name)
+        base = make_pinyin_slug(FILENAME_PREPROCESS.sub("", cleaned))
+        count = counters.get(base, 0) + 1
+        counters[base] = count
+        old[cleaned] = base if count == 1 else f"{base}-{count}"
+    return old
+
+
 def write_combined_universities(
     v1_universities: dict[str, list[QuestionnaireResponse]],
     v2_universities: dict[str, list[QuestionnaireResponse]],
@@ -198,11 +218,16 @@ def write_combined_universities(
         f"Start generating {section} markdown files: {total} "
         f"(v1: {len(v1_universities)}, v2: {len(v2_universities)})"
     )
-    filename_map = FileNameMap()
+    name_to_cleaned = {name: sanitize_filename(name) for name in university_names}
+    filename_map = FileNameMap(name_to_cleaned.values())
+    old_slugs = replay_old_slugs(university_names)
+    url_prefix = "/archived/universities" if archived else "/universities"
     written_dirs: set[Path] = set()
     for name in sorted(university_names):
-        cleaned_name = sanitize_filename(name)
+        cleaned_name = name_to_cleaned[name]
         slug = filename_map[cleaned_name]
+        old = old_slugs.get(cleaned_name)
+        aliases = [f"{url_prefix}/{old}/"] if old else []
         province = find_province(cleaned_name, province_mapping)
         target = generate_markdown_path(province, cleaned_name, archived)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -223,6 +248,7 @@ def write_combined_universities(
                 slug,
                 archived,
                 v1_enroll,
+                aliases=aliases,
             ),
             encoding="utf-8",
         )

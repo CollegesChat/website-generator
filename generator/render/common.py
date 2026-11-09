@@ -280,9 +280,11 @@ def render_university_markdown(
     *,
     meta_q_nums: Sequence[int] = (),
     enroll_by_num: dict[int, str] | None = None,
+    aliases: Sequence[str] = (),
 ) -> str:
     lines = _build_header(
-        name, slug, archived, [HeaderSource(responses, meta_q_nums, enroll_by_num)]
+        name, slug, archived, [HeaderSource(responses, meta_q_nums, enroll_by_num)],
+        aliases=aliases,
     )
     lines.extend(
         render_university_body(
@@ -311,16 +313,27 @@ def _format_meta_value(value: AnswerValue) -> str:
 
 
 def _build_header(
-    name: str, slug: str, archived: bool, sources: Sequence[HeaderSource]
+    name: str,
+    slug: str,
+    archived: bool,
+    sources: Sequence[HeaderSource],
+    *,
+    aliases: Sequence[str] = (),
 ) -> list[str]:
     """页面头部。多份来源（v1/v2）的答卷会按时间统一倒序交错列出。"""
     lines: list[str] = [
         "---\n",
         f'title: "{name}{" (已归档)" if archived else ""}"\n',
         f'slug: "{slug}"\n',
-        f"description: 来自 colleges.chat 的{name} 问卷调查信息\n",
-        "---\n\n",
     ]
+    if aliases:
+        lines.append("aliases:\n")
+        for a in aliases:
+            lines.append(f"  - {a}\n")
+    lines.append(
+        f"description: 来自 colleges.chat 的{name} 问卷调查信息\n"
+    )
+    lines.append("---\n\n")
     lines.append("> 本页面内容来源于问卷，仅供参考。\n\n")
     lines.append("> 数据来源：\n\n")
     lines.append('{{% details title="展开" %}}\n\n')  # See `UPSTREAM:`
@@ -372,6 +385,8 @@ def render_combined_markdown(
     slug: str,
     archived: bool,
     v1_enroll: dict[int, str] | None = None,
+    *,
+    aliases: Sequence[str] = (),
 ) -> str:
     """将同一所学校的 v1/v2 答卷合并渲染到同一页面（用 tabs 分开）。
 
@@ -391,7 +406,7 @@ def render_combined_markdown(
     ) -> str:
         return render_university_markdown(
             name, responses, questions, slug, archived, uni_q_num, fmt,
-            meta_q_nums=meta, enroll_by_num=enroll,
+            meta_q_nums=meta, enroll_by_num=enroll, aliases=aliases,
         )
 
     if v2_questions is None or not v2_responses:
@@ -415,6 +430,7 @@ def render_combined_markdown(
             HeaderSource(v2_responses, V2_META_Q_NUMS),
             HeaderSource(v1_responses, (), v1_enroll),
         ],
+        aliases=aliases,
     )
     v1_label = f"v1 ({len(v1_responses)} 份)"
     v2_label = f"v2 ({len(v2_responses)} 份)"
