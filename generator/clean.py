@@ -1,14 +1,14 @@
 """答卷脏数据预处理：基于规则的字段归一化。"""
 
-import re
-
+import regex as re
 import zhconv
 
 # 性别填空里可能出现的括号，归一化前先剥掉
 _GENDER_BRACKETS = "（()）"
 
-# 校名分组前要剥除的标点符号：括号、井号、中间点及常见 CJK/ASCII 标点
-_NAME_PUNCT_RE = re.compile(r"[\(\)（）【】#·。，、；：！？!?.,;:]")
+# 校名分组前剥除所有 Unicode 标点（\p{P}）与符号（\p{S}），
+# 保留汉字、字母、数字，避免硬编码 CJK 标点遗漏
+_NAME_PUNCT_RE = re.compile(r"[\p{P}\p{S}]")
 
 
 def _to_simplified(text: str) -> str:
