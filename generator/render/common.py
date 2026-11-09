@@ -5,6 +5,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import cast
 from zoneinfo import ZoneInfo
 
 import zhconv
@@ -20,8 +21,8 @@ from wenjuanxing_parser.models import (
     SelectedOption,
 )
 
+from ..clean import is_anonymous_nickname, normalize_gender
 from ..config import (
-    ANONYMOUS,
     IMPORTED_NUM_FROM,
     MARKDOWN_ESCAPE_RE,
     NICKNAME_NUM,
@@ -340,14 +341,20 @@ def _build_header(
             # 源列是纯年份（如 2021年），补「入学」才不被误读成答卷日期的一部分
             meta_parts.append(f"{enroll_by_num[resp.metadata.num]}入学")
         for q_num in meta_q_nums:
-            text = _format_meta_value(resp.answers[q_num].value)
+            value = resp.answers[q_num].value
+            # Q3 第 3 空为性别，归一化（不愿透露/括号/同义词等）
+            if q_num == 3 and isinstance(value, list) and len(value) >= 3:
+                g = value[2]
+                if isinstance(g, str):
+                    value = cast(AnswerValue, [*value[:2], normalize_gender(g), *value[3:]])
+            text = _format_meta_value(value)
             if text:
                 meta_parts.append(text)
-        nickname = _format_meta_value(resp.answers[NICKNAME_NUM].value)
         meta_str = ", ".join(meta_parts)
+        nickname = _format_meta_value(resp.answers[NICKNAME_NUM].value)
         # v1 的昵称位（Q1 单选）存的是选项序号，不是真实昵称
         has_real_nickname = nickname not in V1_NICKNAME_CHOICES
-        if nickname != ANONYMOUS and has_real_nickname:
+        if not is_anonymous_nickname(nickname) and has_real_nickname:
             meta_str += ('{{< nickname ",' + _markdown_escape(nickname) + '" >}}')
         num_label = _answer_label(resp.metadata.num)
         suffix = f": {meta_str}" if meta_str else ""
