@@ -1,7 +1,30 @@
 """答卷脏数据预处理：基于规则的字段归一化。"""
 
+import re
+
+import zhconv
+
 # 性别填空里可能出现的括号，归一化前先剥掉
 _GENDER_BRACKETS = "（()）"
+
+# 校名分组前要剥除的标点符号：括号、井号、中间点及常见 CJK/ASCII 标点
+_NAME_PUNCT_RE = re.compile(r"[\(\)（）【】#·。，、；：！？!?.,;:]")
+
+
+def _to_simplified(text: str) -> str:
+    return zhconv.convert(text, "zh-cn")
+
+
+def normalize_school_name(name: str) -> str:
+    """归一化校名，使同一所学校的不同写法合并为同一个分组 key。
+
+    处理：简繁转换 → 去标点符号 → 去所有空白。
+    仅用于分组 key，不影响页面显示名（显示仍用原始名）。
+    """
+    s = _to_simplified(name)
+    s = _NAME_PUNCT_RE.sub("", s)
+    s = re.sub(r"\s+", "", s)
+    return s.strip()
 
 
 def normalize_gender(value: str) -> str:

@@ -22,11 +22,12 @@ from wenjuanxing_parser.models import (
 )
 from yaml12 import parse_yaml
 
-from .config import ARCHIVE_YEARS, NAME_PREPROCESS, SITE_DIR, V1_UNI_Q_NUM, V2_UNI_Q_NUM
+from .clean import normalize_school_name
+from .config import ARCHIVE_YEARS, SITE_DIR, V1_UNI_Q_NUM, V2_UNI_Q_NUM
 from .parser import qnum_extractor
 from .province import find_province
 from .render import FileNameMap, render_combined_markdown, sanitize_filename
-from .render.common import _answer_time, _to_simplified, generate_markdown_path
+from .render.common import _answer_time, generate_markdown_path
 
 
 def _fetch_text(source: Path | str) -> tuple[str | None, int | None]:
@@ -146,13 +147,12 @@ def collect_universities(
         days=ARCHIVE_YEARS * 365
     )
     universities: defaultdict[str, list[QuestionnaireResponse]] = defaultdict(list)
-    universities_archived: defaultdict[str, list[QuestionnaireResponse]] = (
-        defaultdict(list)
+    universities_archived: defaultdict[str, list[QuestionnaireResponse]] = defaultdict(
+        list
     )
     for resp in survey_data:
         uni_answer = resp.answers[uni_q_num]
-        name = NAME_PREPROCESS.sub("", str(uni_answer.value)).strip()
-        name = _to_simplified(name)
+        name = normalize_school_name(str(uni_answer.value))
         if not name:
             continue
         if resp.metadata and _answer_time(resp) < archive_time:

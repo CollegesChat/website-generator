@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import cast
 from zoneinfo import ZoneInfo
 
-import zhconv
 from loguru import logger
 from wenjuanxing_parser.models import (
     AnswerValue,
@@ -31,11 +30,6 @@ from ..config import (
     V1_UNI_Q_NUM,
     V2_UNI_Q_NUM,
 )
-
-
-def _to_simplified(text: str) -> str:
-    return zhconv.convert(text, "zh-cn")
-
 
 _TZ = ZoneInfo("Asia/Shanghai")
 _EPOCH = datetime.min.replace(tzinfo=_TZ)
@@ -103,7 +97,7 @@ def _html_escape(text: str) -> str:
 
 
 def _small_shortcode(text: str, cls: str | None = None) -> str:
-    open_tag = '{{< small' + (f' "{cls}"' if cls else "") + " >}}"
+    open_tag = "{{< small" + (f' "{cls}"' if cls else "") + " >}}"
     return open_tag + _html_escape(text) + "{{< /small >}}"
 
 
@@ -283,7 +277,10 @@ def render_university_markdown(
     aliases: Sequence[str] = (),
 ) -> str:
     lines = _build_header(
-        name, slug, archived, [HeaderSource(responses, meta_q_nums, enroll_by_num)],
+        name,
+        slug,
+        archived,
+        [HeaderSource(responses, meta_q_nums, enroll_by_num)],
         aliases=aliases,
     )
     lines.extend(
@@ -330,9 +327,7 @@ def _build_header(
         lines.append("aliases:\n")
         for a in aliases:
             lines.append(f"  - {a}\n")
-    lines.append(
-        f"description: 来自 colleges.chat 的{name} 问卷调查信息\n"
-    )
+    lines.append(f"description: 来自 colleges.chat 的{name} 问卷调查信息\n")
     lines.append("---\n\n")
     lines.append("> 本页面内容来源于问卷，仅供参考。\n\n")
     lines.append("> 数据来源：\n\n")
@@ -359,7 +354,9 @@ def _build_header(
             if q_num == 3 and isinstance(value, list) and len(value) >= 3:
                 g = value[2]
                 if isinstance(g, str):
-                    value = cast(AnswerValue, [*value[:2], normalize_gender(g), *value[3:]])
+                    value = cast(
+                        AnswerValue, [*value[:2], normalize_gender(g), *value[3:]]
+                    )
             text = _format_meta_value(value)
             if text:
                 meta_parts.append(text)
@@ -368,7 +365,7 @@ def _build_header(
         # v1 的昵称位（Q1 单选）存的是选项序号，不是真实昵称
         has_real_nickname = nickname not in V1_NICKNAME_CHOICES
         if not is_anonymous_nickname(nickname) and has_real_nickname:
-            meta_str += ('{{< nickname ",' + _markdown_escape(nickname) + '" >}}')
+            meta_str += '{{< nickname ",' + _markdown_escape(nickname) + '" >}}'
         num_label = _answer_label(resp.metadata.num)
         suffix = f": {meta_str}" if meta_str else ""
         lines.append(f"- {num_label} ({resp.metadata.answer_date:%Y年%m月}){suffix}\n")
@@ -405,8 +402,16 @@ def render_combined_markdown(
         enroll: dict[int, str] | None = None,
     ) -> str:
         return render_university_markdown(
-            name, responses, questions, slug, archived, uni_q_num, fmt,
-            meta_q_nums=meta, enroll_by_num=enroll, aliases=aliases,
+            name,
+            responses,
+            questions,
+            slug,
+            archived,
+            uni_q_num,
+            fmt,
+            meta_q_nums=meta,
+            enroll_by_num=enroll,
+            aliases=aliases,
         )
 
     if v2_questions is None or not v2_responses:
@@ -415,11 +420,19 @@ def render_combined_markdown(
                 f"{name}: 缺少 v2 问卷定义，忽略 {len(v2_responses)} 份 v2 答卷"
             )
         return _single_version(
-            v1_responses, v1_questions, V1_UNI_Q_NUM, format_answer_legacy, enroll=v1_enroll
+            v1_responses,
+            v1_questions,
+            V1_UNI_Q_NUM,
+            format_answer_legacy,
+            enroll=v1_enroll,
         )
     if not v1_responses:
         return _single_version(
-            v2_responses, v2_questions, V2_UNI_Q_NUM, format_answer_new, meta=V2_META_Q_NUMS
+            v2_responses,
+            v2_questions,
+            V2_UNI_Q_NUM,
+            format_answer_new,
+            meta=V2_META_Q_NUMS,
         )
 
     lines = _build_header(
@@ -440,11 +453,16 @@ def render_combined_markdown(
             # shortcode 保持字面量，只把变量拼进去：
             # f-string 会折叠 {{，% 格式化又要把 % 写成 %%，两头都不划算
             '{{% tab "' + v1_label + '" %}}\n\n',
-            *render_university_body(v1_responses, v1_questions, V1_UNI_Q_NUM, format_answer_legacy),
+            *render_university_body(
+                v1_responses, v1_questions, V1_UNI_Q_NUM, format_answer_legacy
+            ),
             "\n{{% /tab %}}\n\n",
             '{{% tab "' + v2_label + '" %}}\n\n',
             *render_university_body(
-                v2_responses, v2_questions, V2_UNI_Q_NUM, format_answer_new,
+                v2_responses,
+                v2_questions,
+                V2_UNI_Q_NUM,
+                format_answer_new,
                 meta_q_nums=V2_META_Q_NUMS,
             ),
             "\n{{% /tab %}}\n\n",

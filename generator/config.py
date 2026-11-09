@@ -23,7 +23,6 @@ V1_UNI_Q_NUM = 4
 V2_UNI_Q_NUM = 2
 SITE_DIR = Path(os.getenv("SITE_DIR", r"/mnt/data/Project/questionnaire-report-theme"))
 
-NAME_PREPROCESS = re.compile(r"[\(\)（）【】#]")
 FILENAME_PREPROCESS = re.compile(r"[/>|:&]")
 MARKDOWN_ESCAPE_RE = re.compile(r"([\\`*_[\]{}()<>#+.!|~-])")
 
@@ -47,7 +46,7 @@ REQUIRED_DOCS = [
     "如何正义劝退？.md",
     "影响生活质量的一些方面.md",
 ]
-ANONYMOUS = '匿名受访者'
+ANONYMOUS = "匿名受访者"
 NICKNAME_NUM = 1
 # v1 的昵称位（Q1 单选）存的是选项序号，不是真实昵称
 V1_NICKNAME_CHOICES = ("1", "2")
