@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import niquests
 import polars as pl
 from loguru import logger
-from wenjuanxing_parser import QuestionnaireData, load_questions_from_yaml
+from wenjuanxing_parser import QuestionnaireData, parse_questions
 from wenjuanxing_parser.models import (
     Questionnaire,
     QuestionnaireResponse,
@@ -290,7 +290,7 @@ def load_questionnaire(source: Path | str) -> Questionnaire | None:
         if not isinstance(raw, (list, dict)):
             logger.warning(f"问卷格式异常（顶层应为 list 或 dict）: {source}")
             return None
-        return load_questions_from_yaml(raw)
+        return parse_questions(raw)
     except Exception as e:  # noqa: BLE001
         logger.warning(f"问卷加载失败，已跳过: {source} {e!r}")
         return None

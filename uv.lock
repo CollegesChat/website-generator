@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.13"
 
 [[package]]
@@ -689,22 +689,22 @@ requires-dist = [
     { name = "python-slugify", specifier = ">=8.0.4" },
     { name = "regex", specifier = ">=2026.7.19" },
     { name = "rich", specifier = ">=13.0.0" },
-    { name = "wenjuanxing-parser", specifier = ">=0.3.0" },
+    { name = "wenjuanxing-parser", specifier = ">=0.5.0" },
     { name = "zhconv", specifier = ">=1.4.3" },
 ]
 
 [[package]]
 name = "wenjuanxing-parser"
-version = "0.4.1"
+version = "0.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "fastexcel" },
     { name = "polars" },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b6/9d/743a3b596d2ac7d4cee42e75875f3d890a60f954ec569cf76278eef85d01/wenjuanxing_parser-0.4.1.tar.gz", hash = "sha256:50b388637743211492416381254ed53a33fef7879699ccc2df1695f8493d8e82", size = 66935, upload-time = "2026-09-25T04:03:44.281Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d8/5c/8b1c583683852d7f6f8f0f538a0c2c6f8f37b6d08c37e0050565456267f6/wenjuanxing_parser-0.5.0.tar.gz", hash = "sha256:e877a36204682c787d8a00b62b7ae55cd2e133e9b09a333351551603e35a7658", size = 66783, upload-time = "2026-11-09T10:02:04.299Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c9/3f/3050108dd268158a79af2594f06ab21e95c35ae15a6dbcd02ed4402c10f2/wenjuanxing_parser-0.4.1-py3-none-any.whl", hash = "sha256:f0c607f0f79a075f07c99696ae3eea4e6fa09079e1fc38eb8074d93ac2a519a7", size = 23242, upload-time = "2026-09-25T04:03:43.324Z" },
+    { url = "https://files.pythonhosted.org/packages/62/0e/e49b8877a506de2504d3148b84e7880ea99a6e9abe4668e845148b49be7b/wenjuanxing_parser-0.5.0-py3-none-any.whl", hash = "sha256:eebe077b4e1b4494e5222510c090a4c5d70f8d854ccf4b11eaa9fcad4a07f251", size = 23049, upload-time = "2026-11-09T10:02:03.269Z" },
 ]
 
 [[package]]
