@@ -1,5 +1,6 @@
 """问卷数据 -> Hugo markdown 的生成管线，debug 与生产构建共用。"""
 
+import shutil
 from collections import defaultdict
 from collections.abc import Callable, Iterable
 from datetime import datetime, timedelta
@@ -21,7 +22,7 @@ from wenjuanxing_parser.models import (
 )
 from yaml12 import parse_yaml
 
-from .config import ARCHIVE_YEARS, NAME_PREPROCESS, V1_UNI_Q_NUM, V2_UNI_Q_NUM
+from .config import ARCHIVE_YEARS, NAME_PREPROCESS, SITE_DIR, V1_UNI_Q_NUM, V2_UNI_Q_NUM
 from .parser import qnum_extractor
 from .province import find_province
 from .render import FileNameMap, render_combined_markdown, sanitize_filename
@@ -228,6 +229,23 @@ def write_combined_universities(
     logger.info(f"Finished generating {section} markdown files: {total}")
 
 
+def clean_university_pages() -> None:
+    """删除旧的高校页面，避免跨构建残留导致同 slug 撞车。
+
+    cascade 规则 ``url: /universities/:slug/`` 会把 URL 压平到 slug，
+    若学校省份归类在构建间变化，旧目录下的文件不会被覆盖，两份同 slug 共存即撞车。
+    只清理省份子目录，保留段级 ``_index.md``（含 cascade）。
+    """
+    for section in ("universities", "archived/universities"):
+        base = SITE_DIR / "content" / "docs" / section
+        if not base.is_dir():
+            continue
+        for child in base.iterdir():
+            if child.is_dir():
+                shutil.rmtree(child)
+        logger.info(f"Cleaned stale university pages under {base}")
+
+
 def build_university_pages(
     v1_survey_data: Iterable[QuestionnaireResponse],
     v2_survey_data: Iterable[QuestionnaireResponse],
@@ -235,13 +253,17 @@ def build_university_pages(
     v2_questionnaire: Questionnaire | None,
     province_mapping: list[tuple[str, str]],
     split_archived: bool = True,
+    clean: bool = False,
     v1_enroll: dict[int, str] | None = None,
 ) -> None:
     """把 v1/v2 答卷分组后写盘。
 
     split_archived=False 时 active 与 archived 合并进同一个页面（debug 预览用）。
+    clean=True 时写入前删除旧的高校页面，避免跨构建残留导致 slug 撞车。
     v1_enroll 是「答题序号 -> 入学时间」映射（仅 v1 腾讯导入批次有），渲染器按序号伺机读取。
     """
+    if clean:
+        clean_university_pages()
     v1_active, v1_archived = collect_universities(v1_survey_data, V1_UNI_Q_NUM)
     v2_active, v2_archived = collect_universities(v2_survey_data, V2_UNI_Q_NUM)
     logger.info(

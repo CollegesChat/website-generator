@@ -1,6 +1,6 @@
 """入口：debug 预览 / 正式构建。生成逻辑在 pipeline.py，debug 数据在 _debug.py。"""
 
-import sys
+import argparse
 from pathlib import Path
 from typing import cast
 
@@ -46,7 +46,7 @@ def download_files(names: list[str], base_url: str, root: Path) -> None:
             logger.error(f"Failed to download {name}, status code: {r.status_code}")
 
 
-def run_build() -> None:
+def run_build(clean: bool = False) -> None:
     logger.info("开始检查并同步远程资源文件...")
     download_files(
         REQUIRED_DOCS, DOC_URL, SITE_DIR / "content" / "docs" / "choose-a-college"
@@ -95,13 +95,46 @@ def run_build() -> None:
         v1_questionnaire,
         v2_questionnaire,
         province_mapping,
+        clean=clean,
         v1_enroll=v1_enroll,
     )
 
 
-if "debug" in sys.argv:
-    from ._debug import run_debug
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        prog="generator",
+        description="问卷数据 -> Hugo Markdown 生成器",
+    )
+    sub = parser.add_subparsers(dest="command")
 
-    run_debug()
-else:
-    run_build()
+    build_p = sub.add_parser("build", help="生产构建（默认子命令）")
+    build_p.add_argument(
+        "--clean",
+        action="store_true",
+        help="写入前删除旧的高校 md 文件，避免跨构建残留导致 slug 撞车",
+    )
+
+    debug_p = sub.add_parser("debug", help="本地数据 + mock 预览渲染")
+    debug_p.add_argument(
+        "file",
+        nargs="?",
+        help="可选答卷文件（.csv/.xlsx），其答卷会按学校合并进 mock 数据",
+    )
+    debug_p.add_argument(
+        "--clean",
+        action="store_true",
+        help="写入前删除旧的高校 md 文件",
+    )
+
+    args = parser.parse_args()
+
+    if args.command is None or args.command == "build":
+        run_build(clean=getattr(args, "clean", False))
+    elif args.command == "debug":
+        from ._debug import run_debug
+
+        run_debug(file=args.file, clean=args.clean)
+
+
+if __name__ == "__main__":
+    main()

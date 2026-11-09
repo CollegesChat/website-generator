@@ -8,7 +8,6 @@
 生产构建不走这里，见 ``__main__.py`` 的 else 分支。
 """
 
-import sys
 from pathlib import Path
 
 import polars as pl
@@ -59,12 +58,9 @@ def load_debug_responses(
     return list(responses)
 
 
-def run_debug() -> None:
+def run_debug(file: str | None = None, clean: bool = False) -> None:
     """跑一遍 debug 构建：本地 v1 数据 + mock/文件提供的 v2 数据，全部写进 active。"""
     logger.info("Debug mode: 使用本地 v1 数据 + 随机 mock v2 数据")
-    debug_args = sys.argv[sys.argv.index("debug") + 1 :]
-    if len(debug_args) > 1:
-        raise SystemExit("用法: python -m generator debug [答卷.csv|答卷.xlsx]")
 
     v1_questionnaire = load_questionnaire(V1_YAML_PATH)
     v2_questionnaire = load_questionnaire(V2_YAML_PATH)
@@ -81,8 +77,8 @@ def run_debug() -> None:
 
     mock_responses, province_mapping = generate_mock_v2_data(v2_questionnaire)
     file_responses: list[QuestionnaireResponse] = []
-    if debug_args:
-        debug_path = Path(debug_args[0]).expanduser()
+    if file:
+        debug_path = Path(file).expanduser()
         if not debug_path.is_file():
             raise SystemExit(f"debug 数据文件不存在: {debug_path}")
         file_responses = load_debug_responses(debug_path, v2_questionnaire)
@@ -105,4 +101,5 @@ def run_debug() -> None:
         v2_questionnaire,
         province_mapping,
         split_archived=False,
+        clean=clean,
     )
