@@ -10,20 +10,30 @@ _GENDER_BRACKETS = "（()）"
 # 保留汉字、字母、数字，避免硬编码 CJK 标点遗漏
 _NAME_PUNCT_RE = re.compile(r"[\p{P}\p{S}]")
 
+# 含外语校名只剥除括号井号，保留空格与撇号、逗号等其余标点——
+# 外文依赖空格分词，撇号逗号是校名固有部分（King's / UC, Davis），
+# 全去掉会显示成 UniversityofManchester / KingsCollegeLondon。
+_NAME_PUNCT_LIGHT_RE = re.compile(r"[\(\)（）【】#]")
+# 检测非汉字字母（ASCII / 西里尔 / 谚文等），命中即视为含外语校名
+_FOREIGN_LETTER_RE = re.compile(r"[^\P{L}\p{Han}]")
+
 
 def _to_simplified(text: str) -> str:
     return zhconv.convert(text, "zh-cn")
 
 
 def normalize_school_name(name: str) -> str:
-    """归一化校名，使同一所学校的不同写法合并为同一个分组 key。
+    """归一化校名，同时作为分组 key 与页面显示名。
 
-    处理：简繁转换 → 去标点符号 → 去所有空白。
-    仅用于分组 key，不影响页面显示名（显示仍用原始名）。
+    含外语（非汉字字母）的校名：简繁转换 → 只去括号井号，保留空格与其余标点。
+    纯中文校名：简繁转换 → 去所有标点 → 去所有空白（中文空格无意义，用于合并变体）。
     """
     s = _to_simplified(name)
-    s = _NAME_PUNCT_RE.sub("", s)
-    s = re.sub(r"\s+", "", s)
+    if _FOREIGN_LETTER_RE.search(s):
+        s = _NAME_PUNCT_LIGHT_RE.sub("", s)
+    else:
+        s = _NAME_PUNCT_RE.sub("", s)
+        s = re.sub(r"\s+", "", s)
     return s.strip()
 
 
