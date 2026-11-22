@@ -1,4 +1,3 @@
-import re
 from collections import defaultdict
 from collections.abc import Iterable
 
@@ -6,9 +5,6 @@ from pypinyin import Style, lazy_pinyin
 from slugify import slugify
 
 from .config import FILENAME_PREPROCESS
-
-# 拆分带声调数字的音节：shan3 -> ('shan', '3'); shan -> ('shan', '')
-_TONE_RE = re.compile(r"^([a-zA-Z]+)(\d?)$")
 
 
 def make_pinyin_slug(text: str) -> str:
@@ -24,9 +20,8 @@ def _tone_syllables(text: str) -> list[str]:
 
 def _split_tone(syllable: str) -> tuple[str, str]:
     """拆分音节与声调数字：'shan3' -> ('shan', '3')"""
-    m = _TONE_RE.match(syllable)
-    if m:
-        return m.group(1), m.group(2)
+    if syllable[-1:].isdigit():
+        return syllable[:-1], syllable[-1]
     return syllable, ""
 
 

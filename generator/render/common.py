@@ -4,6 +4,8 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from html import escape
+from itertools import accumulate
 from pathlib import Path
 from typing import cast
 from zoneinfo import ZoneInfo
@@ -78,9 +80,8 @@ def sanitize_filename(filename: str) -> str:
     cleaned = re.sub(r"[\\/]", "_", filename)
     cleaned = re.sub(r'[:*?"<>|\0\r\n\t]', "", cleaned)
 
-    width = 0
-    for i, char in enumerate(cleaned):
-        width += 2 if ord(char) > 127 else 1
+    widths = accumulate(2 if ord(char) > 127 else 1 for char in cleaned)
+    for i, width in enumerate(widths):
         if width > 32:
             return cleaned[:i]
     return cleaned
@@ -93,7 +94,7 @@ def _markdown_escape(text: str) -> str:
 def _html_escape(text: str) -> str:
     # 仅转义会破坏 HTML 结构的字符；引号故意保留，
     # 因为走 shortcode 源风格（Hugo 不对 shortcode 内部做引号转义）。
-    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return escape(text, quote=False)
 
 
 def _small_shortcode(text: str, cls: str | None = None) -> str:

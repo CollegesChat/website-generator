@@ -82,7 +82,7 @@ def apply_answer_patches(
         rule_type = str(rule.get("type", "void")).lower()
         questions = cast(list[int], rule.get("questions") or [])
         nums_raw = rule.get("nums")
-        nums: set[int] = set(cast(Iterable[int], nums_raw) if nums_raw else [])
+        nums: set[int] = set(cast(Iterable[int], nums_raw or []))
 
         for num in sorted(nums - index.keys()):
             logger.warning(f"patch 指定的序号不在当前数据中: {num}")
@@ -191,9 +191,6 @@ def replay_old_slugs(names: Iterable[str]) -> dict[str, str]:
     旧逻辑对排序后的原始校名逐个取 cleaned name 计数；FileNameMap 则按 cleaned name
     分组排序，同音组内的先后可能不同，因此不能用组下标反推历史 slug。
     """
-    from .config import FILENAME_PREPROCESS
-    from .slug import make_pinyin_slug
-
     counters: dict[str, int] = {}
     old: dict[str, str] = {}
     for name in sorted(names):
