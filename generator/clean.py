@@ -14,8 +14,21 @@ _NAME_PUNCT_RE = re.compile(r"[\p{P}\p{S}]")
 # 外文依赖空格分词，撇号逗号是校名固有部分（King's / UC, Davis），
 # 全去掉会显示成 UniversityofManchester / KingsCollegeLondon。
 _NAME_PUNCT_LIGHT_RE = re.compile(r"[\(\)（）【】#]")
-# 检测非汉字字母（ASCII / 西里尔 / 谚文等），命中即视为含外语校名
+# 检测非汉字字母（ASCII / 西里尔 / 谚文等）
 _FOREIGN_LETTER_RE = re.compile(r"[^\P{L}\p{Han}]")
+_HAN_RE = re.compile(r"\p{Han}")
+
+
+def has_foreign_name(name: str, threshold: float = 0.5) -> bool:
+    """是否应视为外文校名。
+
+    按字母占比判断：非汉字字母 / (汉字 + 非汉字字母) >= threshold。
+    纯中文、或仅夹杂单个外文字母（如「B区」）都不算外文。
+    """
+    han = len(_HAN_RE.findall(name))
+    foreign = len(_FOREIGN_LETTER_RE.findall(name))
+    total = han + foreign
+    return total > 0 and foreign / total >= threshold
 
 
 def _to_simplified(text: str) -> str:
