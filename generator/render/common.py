@@ -34,6 +34,7 @@ from ..config import (
     V1_UNI_Q_NUM,
     V2_UNI_Q_NUM,
 )
+from ..slug import make_legacy_slug
 
 _TZ = ZoneInfo("Asia/Shanghai")
 _EPOCH = datetime.min.replace(tzinfo=_TZ)
@@ -336,6 +337,10 @@ def _frontmatter(
     }
     if aliases:
         meta["aliases"] = list(aliases)
+    legacy = make_legacy_slug(name)
+    if legacy != slug:
+        prefix = "/archived/universities" if archived else "/universities"
+        meta["old_path"] = f"{prefix}/{legacy}/"
     meta["description"] = f"来自 colleges.chat 的{name} 问卷调查信息"
     return "---\n" + format_yaml(meta, width=None) + "\n---\n\n"
 

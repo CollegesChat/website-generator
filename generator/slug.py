@@ -13,6 +13,11 @@ def make_pinyin_slug(text: str) -> str:
     return slugify(pinyin_str)
 
 
+def make_legacy_slug(text: str) -> str:
+    """旧站用 python-slugify 直吃中文（text-unidecode），用于拼返回旧版链接。"""
+    return slugify(FILENAME_PREPROCESS.sub("", text.replace(" ", "-")))
+
+
 def _tone_syllables(text: str) -> list[str]:
     """返回带声调数字的拼音音节列表（TONE3 风格，如 ['shan1', 'xi1']）"""
     return lazy_pinyin(text, style=Style.TONE3)
