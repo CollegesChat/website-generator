@@ -276,10 +276,10 @@ def write_combined_universities(
     「归档区独有学校 -> 旧 active URL」的补充跳转。
     """
     university_names = set(v1_universities) | set(v2_universities)
-    section = "archived" if archived else "active"
+    section = "归档区" if archived else "活跃区"
     total = len(university_names)
     logger.info(
-        f"Start generating {section} markdown files: {total} "
+        f"开始生成{section} markdown 文件: 共 {total} 所 "
         f"(v1: {len(v1_universities)}, v2: {len(v2_universities)})"
     )
     name_to_cleaned = {name: sanitize_filename(name) for name in university_names}
@@ -323,7 +323,7 @@ def write_combined_universities(
             ),
             encoding="utf-8",
         )
-    logger.info(f"Finished generating {section} markdown files: {total}")
+    logger.info(f"已生成{section} markdown 文件: 共 {total} 所")
 
 
 def clean_university_pages() -> None:
@@ -340,7 +340,7 @@ def clean_university_pages() -> None:
         for child in base.iterdir():
             if child.is_dir():
                 shutil.rmtree(child)
-        logger.info(f"Cleaned stale university pages under {base}")
+        logger.info(f"已清理旧的高校页面: {base}")
 
 
 def build_university_pages(
@@ -389,7 +389,7 @@ def build_university_pages(
     cross_aliases = build_archived_cross_aliases(
         filename_map, active_names, archived_names
     )
-    logger.info(f"为 {len(cross_aliases)} 所归档学校补充旧 active URL 跳转")
+    logger.info(f"为 {len(cross_aliases)} 所归档学校补充旧活跃区 URL 跳转")
 
     write_combined_universities(
         v1_active,

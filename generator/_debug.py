@@ -60,7 +60,7 @@ def load_debug_responses(
 
 def run_debug(file: str | None = None, clean: bool = False) -> None:
     """跑一遍 debug 构建：本地 v1 数据 + mock/文件提供的 v2 数据，全部写进 active。"""
-    logger.info("Debug mode: 使用本地 v1 数据 + 随机 mock v2 数据")
+    logger.info("调试模式：使用本地 v1 数据 + 随机 mock v2 数据")
 
     v1_questionnaire = load_questionnaire(V1_YAML_PATH)
     v2_questionnaire = load_questionnaire(V2_YAML_PATH)
@@ -82,7 +82,7 @@ def run_debug(file: str | None = None, clean: bool = False) -> None:
         if not debug_path.is_file():
             raise SystemExit(f"debug 数据文件不存在: {debug_path}")
         file_responses = load_debug_responses(debug_path, v2_questionnaire)
-        logger.info(f"Loaded {len(file_responses)} responses from {debug_path}")
+        logger.info(f"已从 {debug_path} 载入 {len(file_responses)} 份答卷")
 
     v2_responses = [*mock_responses, *file_responses]
     v2_responses, patched = apply_answer_patches(v2_responses, V2_PATCH_PATH)
@@ -91,7 +91,7 @@ def run_debug(file: str | None = None, clean: bool = False) -> None:
 
     v2_active, v2_archived = collect_universities(v2_responses, V2_UNI_Q_NUM)
     logger.info(
-        "v2 universities: " + ", ".join(sorted(set(v2_active) | set(v2_archived)))
+        "v2 学校: " + ", ".join(sorted(set(v2_active) | set(v2_archived)))
     )
 
     build_university_pages(

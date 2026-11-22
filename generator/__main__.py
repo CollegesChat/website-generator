@@ -35,15 +35,15 @@ def download_files(names: list[str], base_url: str, root: Path) -> None:
         url = name if is_remote else base_url + name
         local_file = root / (name.split("/")[-1] if is_remote else name)
         if local_file.exists():
-            logger.warning(f"Skipped: {local_file.relative_to(root)} already exists")
+            logger.warning(f"已存在，跳过: {local_file.relative_to(root)}")
             continue
-        logger.info(f"Downloading {local_file} from {url}...")
+        logger.info(f"正在下载 {local_file}（来源: {url}）...")
         r = niquests.get(url)
         if r.status_code == 200:
             local_file.write_bytes(cast(bytes, r.content))
-            logger.info(f"Saved {name}")
+            logger.info(f"已保存: {name}")
         else:
-            logger.error(f"Failed to download {name}, status code: {r.status_code}")
+            logger.error(f"下载失败: {name}（HTTP {r.status_code}）")
 
 
 def run_build(clean: bool = False) -> None:
