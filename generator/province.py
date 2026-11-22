@@ -9,8 +9,8 @@ from .clean import has_foreign_name
 
 NORMAL_NAME_MATCHER = re.compile(r"^(?!.*(?:高中|初中|中学)).*?(?:大学?|学院|学校).*$")
 
-# 固定位置的分区：三项都不在省份 CSV 里，由 find_province 兜底产生
-FIRST_SECTIONS = ("不予收录", "国外")
+# 固定位置的分区：前两项由 find_province 兜底，后两项来自线上省份表
+FIRST_SECTIONS = ("不予收录", "国外", "澳门", "香港")
 LAST_SECTIONS = ("其他",)
 FALLBACK_WEIGHT = 9990
 
@@ -21,7 +21,7 @@ def _pinyin_key(province: str) -> tuple[list[str], str]:
 
 
 def build_province_weights(provinces: Iterable[str]) -> dict[str, int]:
-    """给各分区排 Hugo weight：不予收录、国外置顶，其他垫底，其余按拼音 A→Z。
+    """给各分区排 Hugo weight：不予收录、国外、澳门、香港置顶，其他垫底，其余按拼音 A→Z。
 
     省份清单取自数据集而非硬编码；读音交给 pypinyin，词典能把「重庆」读成
     chóngqìng 而不是 zhòngqìng。
