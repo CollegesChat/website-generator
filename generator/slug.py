@@ -33,9 +33,10 @@ def _split_tone(syllable: str) -> tuple[str, str]:
 class FileNameMap:
     """为全部校名预计算唯一拼音 slug。
 
-    同音冲突时优先用声调数字区分（仅标注与首个同名声调不同的音节），
-    仍无法区分时全音节标调，最后兜底数字后缀。首个同名保留无声调 base slug
-    以兼容旧 URL。
+    同音组内按音节声调区分：只给「全组声调不一致」的音节标数字，且全组
+    成员一致标注；更长的校名（校区/学院变体）若以该同音组的 slug 为前缀，
+    继承同样的标调位置。声调完全相同（仅字形不同）时退回全音节标调，
+    仍无法区分时用数字后缀。
     """
 
     def __init__(self, names: Iterable[str]) -> None:
@@ -47,45 +48,80 @@ class FileNameMap:
 
     def _build(self, names: Iterable[str]) -> None:
         groups: dict[str, list[str]] = defaultdict(list)
+        tones: dict[str, list[str]] = {}
+        bases: dict[str, str] = {}
         for name in names:
-            base = make_pinyin_slug(FILENAME_PREPROCESS.sub("", name))
+            text = FILENAME_PREPROCESS.sub("", name)
+            base = make_pinyin_slug(text)
             groups[base].append(name)
+            tones[name] = _tone_syllables(text)
+            bases[name] = base
 
-        for base, group in groups.items():
-            group = sorted(group)
-            if len(group) == 1:
-                self._cache[group[0]] = base
-                continue
+        # 每个同音组里声调不一致的音节位置
+        positions_by_group = {
+            base: _conflict_positions([tones[name] for name in group])
+            for base, group in groups.items()
+        }
 
-            first = group[0]
-            self._cache[first] = base
-
-            first_clean = FILENAME_PREPROCESS.sub("", first)
-            first_tones = _tone_syllables(first_clean)
-            assigned: set[str] = {base}
-
-            for name in group[1:]:
-                tones = _tone_syllables(FILENAME_PREPROCESS.sub("", name))
-                candidate = self._differing_tone_slug(tones, first_tones)
-                if candidate in assigned or candidate == base:
-                    candidate = slugify(" ".join(tones))
-                if candidate in assigned or candidate == base:
-                    n = 2
-                    while f"{base}-{n}" in assigned:
-                        n += 1
-                    candidate = f"{base}-{n}"
+        assigned: set[str] = set()
+        for base in sorted(groups):
+            group = sorted(groups[base])
+            for index, name in enumerate(group):
+                positions = positions_by_group[base] | _inherited_positions(
+                    bases[name], len(tones[name]), positions_by_group
+                )
+                candidate = (
+                    _annotate_tones(tones[name], positions) if positions else base
+                )
+                # 组内首个保留无声调 base；其余成员在标调仍撞车时依次退回
+                # 全音节标调、数字后缀
+                if index > 0:
+                    if candidate in assigned or candidate == base:
+                        candidate = slugify(" ".join(tones[name]))
+                    if candidate in assigned or candidate == base:
+                        n = 2
+                        while f"{base}-{n}" in assigned:
+                            n += 1
+                        candidate = f"{base}-{n}"
                 assigned.add(candidate)
                 self._cache[name] = candidate
 
-    @staticmethod
-    def _differing_tone_slug(tones: list[str], first_tones: list[str]) -> str:
-        """仅标注与首个同名声调不同的音节，其余保持无声调。"""
-        parts: list[str] = []
-        for i, syl in enumerate(tones):
-            base_syl, tone = _split_tone(syl)
-            if i < len(first_tones):
-                _, first_tone = _split_tone(first_tones[i])
-                parts.append(f"{base_syl}{tone}" if tone != first_tone else base_syl)
+
+def _conflict_positions(tone_lists: list[list[str]]) -> set[int]:
+    """返回同音组内声调不一致的音节位置；长度不齐的位置同样视为冲突。"""
+    if len(tone_lists) < 2:
+        return set()
+    positions: set[int] = set()
+    for i in range(max(map(len, tone_lists))):
+        group_tones: set[str] = set()
+        missing = False
+        for syllables in tone_lists:
+            if i < len(syllables):
+                group_tones.add(_split_tone(syllables[i])[1])
             else:
-                parts.append(syl)
-        return slugify(" ".join(parts))
+                missing = True
+        if missing or len(group_tones) > 1:
+            positions.add(i)
+    return positions
+
+
+def _inherited_positions(
+    base: str, syllable_count: int, positions_by_group: dict[str, set[int]]
+) -> set[int]:
+    """更长的校名继承其同音前缀组的标调位置（如校区/学院变体）。"""
+    segments = base.split("-")
+    if len(segments) != syllable_count:
+        return set()
+    positions: set[int] = set()
+    for i in range(1, len(segments)):
+        positions |= positions_by_group.get("-".join(segments[:i]), set())
+    return positions
+
+
+def _annotate_tones(tones: list[str], positions: set[int]) -> str:
+    """仅给 positions 指定的音节保留声调数字，其余不带调。"""
+    parts: list[str] = []
+    for i, syllable in enumerate(tones):
+        base_syllable, tone = _split_tone(syllable)
+        parts.append(f"{base_syllable}{tone}" if i in positions else base_syllable)
+    return slugify(" ".join(parts))
