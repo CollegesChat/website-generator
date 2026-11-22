@@ -274,7 +274,6 @@ def render_university_body(
 ) -> list[str]:
     skip = set(range(1, uni_q_num + 1)) | set(meta_q_nums)
     filtered_map = {k: v for k, v in questions_map.items() if k not in skip}
-    # questions_map 已预过滤（跳过逻辑在上面的 skip 集合）
     return render_question_groups(responses, filtered_map, format_fn)
 
 
