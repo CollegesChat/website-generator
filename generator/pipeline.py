@@ -23,11 +23,18 @@ from wenjuanxing_parser.models import (
 from yaml12 import parse_yaml
 
 from .clean import normalize_school_name
-from .config import ARCHIVE_YEARS, SITE_DIR, V1_UNI_Q_NUM, V2_UNI_Q_NUM
+from .config import (
+    ARCHIVE_YEARS,
+    FILENAME_PREPROCESS,
+    SITE_DIR,
+    V1_UNI_Q_NUM,
+    V2_UNI_Q_NUM,
+)
 from .parser import qnum_extractor
 from .province import find_province
 from .render import FileNameMap, render_combined_markdown, sanitize_filename
 from .render.common import _answer_time, generate_markdown_path
+from .slug import make_pinyin_slug
 
 
 def _fetch_text(source: Path | str) -> tuple[str | None, int | None]:
@@ -198,6 +205,57 @@ def replay_old_slugs(names: Iterable[str]) -> dict[str, str]:
     return old
 
 
+def build_archived_cross_aliases(
+    filename_map: FileNameMap,
+    active_names: set[str],
+    archived_names: set[str],
+) -> dict[str, list[str]]:
+    """为只存在于归档区的学校补旧 active URL 的跳转 alias。
+
+    归档切分按「最近 ARCHIVE_YEARS 年有无答卷」滚动计算，学校掉进归档区后
+    active URL 会消失。历史 active URL 无法精确还原（取决于当时的同音校名
+    集合），这里覆盖三种可能来源：当前 slug、无声调 base、全量旧算法 slug；
+    已被真实页面或其它 alias 占用的路径跳过。
+    """
+    all_names = active_names | archived_names
+    union_old = replay_old_slugs(all_names)
+    active_old = replay_old_slugs(active_names)
+    archived_old = replay_old_slugs(archived_names)
+
+    occupied = {f"/universities/{filename_map[name]}/" for name in active_names}
+    occupied |= {
+        f"/archived/universities/{filename_map[name]}/" for name in archived_names
+    }
+    occupied |= {
+        f"/universities/{old}/"
+        for name, old in active_old.items()
+        if old != filename_map[name]
+    }
+    occupied |= {
+        f"/archived/universities/{old}/"
+        for name, old in archived_old.items()
+        if old != filename_map[name]
+    }
+
+    cross: dict[str, list[str]] = {}
+    for name in sorted(archived_names - active_names):
+        base = make_pinyin_slug(FILENAME_PREPROCESS.sub("", name))
+        candidates = [
+            f"/universities/{filename_map[name]}/",
+            f"/universities/{base}/",
+            f"/universities/{union_old[name]}/",
+        ]
+        aliases: list[str] = []
+        for path in dict.fromkeys(candidates):
+            if path in occupied:
+                continue
+            occupied.add(path)
+            aliases.append(path)
+        if aliases:
+            cross[name] = aliases
+    return cross
+
+
 def write_combined_universities(
     v1_universities: dict[str, list[QuestionnaireResponse]],
     v2_universities: dict[str, list[QuestionnaireResponse]],
@@ -206,10 +264,16 @@ def write_combined_universities(
     province_mapping: list[tuple[str, str]],
     archived: bool,
     v1_enroll: dict[int, str] | None = None,
+    *,
+    filename_map: FileNameMap | None = None,
+    old_slugs: dict[str, str] | None = None,
+    cross_aliases: dict[str, list[str]] | None = None,
 ) -> None:
     """按学校名把 v1/v2 答卷合并渲染到同一个 md 文件。
 
     只有 v1 或只有 v2 的学校也照样生成，缺失的那一份传空列表即可。
+    filename_map / old_slugs 可传入跨分区共享的预计算结果；cross_aliases 是
+    「归档区独有学校 -> 旧 active URL」的补充跳转。
     """
     university_names = set(v1_universities) | set(v2_universities)
     section = "archived" if archived else "active"
@@ -219,15 +283,22 @@ def write_combined_universities(
         f"(v1: {len(v1_universities)}, v2: {len(v2_universities)})"
     )
     name_to_cleaned = {name: sanitize_filename(name) for name in university_names}
-    filename_map = FileNameMap(name_to_cleaned.values())
-    old_slugs = replay_old_slugs(university_names)
+    if filename_map is None:
+        filename_map = FileNameMap(name_to_cleaned.values())
+    if old_slugs is None:
+        old_slugs = replay_old_slugs(university_names)
     url_prefix = "/archived/universities" if archived else "/universities"
     written_dirs: set[Path] = set()
     for name in sorted(university_names):
         cleaned_name = name_to_cleaned[name]
         slug = filename_map[cleaned_name]
         old = old_slugs.get(cleaned_name)
-        aliases = [f"{url_prefix}/{old}/"] if old else []
+        aliases: list[str] = []
+        if old and old != slug:
+            aliases.append(f"{url_prefix}/{old}/")
+        if cross_aliases:
+            aliases.extend(cross_aliases.get(cleaned_name, ()))
+        aliases = list(dict.fromkeys(aliases))
         province = find_province(cleaned_name, province_mapping)
         target = generate_markdown_path(province, cleaned_name, archived)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -307,6 +378,19 @@ def build_university_pages(
             v1_enroll=v1_enroll,
         )
         return
+
+    # 两个分区共用一套 slug：同音消歧只看全量校名，避免同一学校在两区的
+    # slug 不一致；旧 slug 仍按分区各自重放，保证 alias 指向该区历史 URL。
+    active_names = {sanitize_filename(n) for n in set(v1_active) | set(v2_active)}
+    archived_names = {sanitize_filename(n) for n in set(v1_archived) | set(v2_archived)}
+    filename_map = FileNameMap(active_names | archived_names)
+    active_old = replay_old_slugs(active_names)
+    archived_old = replay_old_slugs(archived_names)
+    cross_aliases = build_archived_cross_aliases(
+        filename_map, active_names, archived_names
+    )
+    logger.info(f"为 {len(cross_aliases)} 所归档学校补充旧 active URL 跳转")
+
     write_combined_universities(
         v1_active,
         v2_active,
@@ -315,6 +399,8 @@ def build_university_pages(
         province_mapping,
         archived=False,
         v1_enroll=v1_enroll,
+        filename_map=filename_map,
+        old_slugs=active_old,
     )
     write_combined_universities(
         v1_archived,
@@ -324,6 +410,9 @@ def build_university_pages(
         province_mapping,
         archived=True,
         v1_enroll=v1_enroll,
+        filename_map=filename_map,
+        old_slugs=archived_old,
+        cross_aliases=cross_aliases,
     )
 
 
