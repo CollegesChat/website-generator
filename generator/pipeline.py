@@ -31,7 +31,7 @@ from .config import (
     V2_UNI_Q_NUM,
 )
 from .parser import qnum_extractor
-from .province import find_province
+from .province import FALLBACK_WEIGHT, build_province_weights, find_province
 from .render import FileNameMap, render_combined_markdown, sanitize_filename
 from .render.common import _answer_time, generate_markdown_path
 from .slug import make_pinyin_slug
@@ -285,6 +285,7 @@ def write_combined_universities(
     if old_slugs is None:
         old_slugs = replay_old_slugs(university_names)
     url_prefix = "/archived/universities" if archived else "/universities"
+    province_weights = build_province_weights(prov for _, prov in province_mapping)
     written_dirs: set[Path] = set()
     for name in sorted(university_names):
         cleaned_name = name_to_cleaned[name]
@@ -300,9 +301,9 @@ def write_combined_universities(
         target = generate_markdown_path(province, cleaned_name, archived)
         target.parent.mkdir(parents=True, exist_ok=True)
         if target.parent not in written_dirs:
-            weight_str = "\nweight: 10" if province in ("国外", "不予收录") else ""
+            weight = province_weights.get(province, FALLBACK_WEIGHT)
             (target.parent / "_index.md").write_text(
-                data=f"---\nbookCollapseSection: true{weight_str}\n---",
+                data=f"---\nbookCollapseSection: true\nweight: {weight}\n---",
                 encoding="utf-8",
             )
             written_dirs.add(target.parent)
