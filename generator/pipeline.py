@@ -34,7 +34,7 @@ from .parser import qnum_extractor
 from .province import FALLBACK_WEIGHT, build_province_weights, find_province
 from .render import FileNameMap, render_combined_markdown, sanitize_filename
 from .render.common import _answer_time, generate_markdown_path
-from .slug import make_pinyin_slug
+from .slug import make_legacy_slug, make_pinyin_slug
 
 
 def _fetch_text(source: Path | str) -> tuple[str | None, int | None]:
@@ -253,6 +253,53 @@ def build_archived_cross_aliases(
     return cross
 
 
+def build_legacy_aliases(
+    filename_map: FileNameMap,
+    active_names: set[str],
+    archived_names: set[str],
+    active_old: dict[str, str],
+    archived_old: dict[str, str],
+    cross_aliases: dict[str, list[str]],
+) -> dict[str, list[str]]:
+    """旧站用 text-unidecode slug；只为未被真实页面或 alias 占用的路径补跳转。
+
+    旧站的 active/archived 各自独立计数，后缀按分区重放；占用集合跨分区共享，
+    避免 alias 打到另一区的真实页面。
+    """
+    occupied = {f"/universities/{filename_map[n]}/" for n in active_names}
+    occupied |= {f"/archived/universities/{filename_map[n]}/" for n in archived_names}
+    occupied |= {
+        f"/universities/{old}/" for n, old in active_old.items() if old != filename_map[n]
+    }
+    occupied |= {
+        f"/archived/universities/{old}/"
+        for n, old in archived_old.items()
+        if old != filename_map[n]
+    }
+    for paths in cross_aliases.values():
+        occupied.update(paths)
+
+    aliases: dict[str, list[str]] = defaultdict(list)
+    for names, url_prefix in (
+        (active_names, "/universities"),
+        (archived_names, "/archived/universities"),
+    ):
+        counters: dict[str, int] = {}
+        for name in sorted(names):
+            base = make_legacy_slug(name)
+            count = counters.get(base, 0) + 1
+            counters[base] = count
+            legacy = base if count == 1 else f"{base}-{count}"
+            if legacy == filename_map[name]:
+                continue
+            path = f"{url_prefix}/{legacy}/"
+            if path in occupied:
+                continue
+            occupied.add(path)
+            aliases[name].append(path)
+    return dict(aliases)
+
+
 def write_combined_universities(
     v1_universities: dict[str, list[QuestionnaireResponse]],
     v2_universities: dict[str, list[QuestionnaireResponse]],
@@ -265,6 +312,7 @@ def write_combined_universities(
     filename_map: FileNameMap | None = None,
     old_slugs: dict[str, str] | None = None,
     cross_aliases: dict[str, list[str]] | None = None,
+    legacy_aliases: dict[str, list[str]] | None = None,
 ) -> None:
     """按学校名把 v1/v2 答卷合并渲染到同一个 md 文件。
 
@@ -296,6 +344,12 @@ def write_combined_universities(
             aliases.append(f"{url_prefix}/{old}/")
         if cross_aliases:
             aliases.extend(cross_aliases.get(cleaned_name, ()))
+        if legacy_aliases:
+            aliases.extend(
+                p
+                for p in legacy_aliases.get(cleaned_name, ())
+                if p.startswith(f"{url_prefix}/")
+            )
         aliases = list(dict.fromkeys(aliases))
         province = find_province(cleaned_name, province_mapping)
         target = generate_markdown_path(province, cleaned_name, archived)
@@ -388,6 +442,10 @@ def build_university_pages(
         filename_map, active_names, archived_names
     )
     logger.info(f"为 {len(cross_aliases)} 所归档学校补充旧活跃区 URL 跳转")
+    legacy_aliases = build_legacy_aliases(
+        filename_map, active_names, archived_names, active_old, archived_old, cross_aliases
+    )
+    logger.info(f"为 {len(legacy_aliases)} 所学校补充旧站 URL 跳转")
 
     write_combined_universities(
         v1_active,
@@ -399,6 +457,7 @@ def build_university_pages(
         v1_enroll=v1_enroll,
         filename_map=filename_map,
         old_slugs=active_old,
+        legacy_aliases=legacy_aliases,
     )
     write_combined_universities(
         v1_archived,
@@ -411,6 +470,7 @@ def build_university_pages(
         filename_map=filename_map,
         old_slugs=archived_old,
         cross_aliases=cross_aliases,
+        legacy_aliases=legacy_aliases,
     )
 
 
