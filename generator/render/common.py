@@ -7,6 +7,7 @@ from datetime import datetime
 from html import escape
 from itertools import accumulate
 from pathlib import Path
+from string import Template
 from typing import cast
 from zoneinfo import ZoneInfo
 
@@ -21,6 +22,7 @@ from wenjuanxing_parser.models import (
     ResponseStatus,
     SelectedOption,
 )
+from yaml12 import format_yaml
 
 from ..clean import is_anonymous_nickname, normalize_gender
 from ..config import (
@@ -35,6 +37,18 @@ from ..config import (
 
 _TZ = ZoneInfo("Asia/Shanghai")
 _EPOCH = datetime.min.replace(tzinfo=_TZ)
+
+# 纯文本骨架，只有 tab 标签与正文是变量；Template 不受 Hugo shortcode 的 {{ }} 影响
+_TABS_TEMPLATE = Template(
+    '{{< tabs >}}\n\n'
+    '{{% tab "$v1_label" %}}\n\n'
+    "$v1_body\n"
+    "{{% /tab %}}\n\n"
+    '{{% tab "$v2_label" %}}\n\n'
+    "$v2_body\n"
+    "{{% /tab %}}\n\n"
+    "{{< /tabs >}}\n"
+)
 
 
 def _answer_time(resp: QuestionnaireResponse) -> datetime:
@@ -310,6 +324,23 @@ def _format_meta_value(value: AnswerValue) -> str:
     return str(value)
 
 
+def _frontmatter(
+    name: str,
+    slug: str,
+    archived: bool,
+    aliases: Sequence[str],
+) -> str:
+    """序列化 YAML frontmatter；交给 yaml12 处理引号、冒号等转义。"""
+    meta: dict[str, object] = {
+        "title": f"{name}{' (已归档)' if archived else ''}",
+        "slug": slug,
+    }
+    if aliases:
+        meta["aliases"] = list(aliases)
+    meta["description"] = f"来自 colleges.chat 的{name} 问卷调查信息"
+    return "---\n" + format_yaml(meta, width=None) + "\n---\n\n"
+
+
 def _build_header(
     name: str,
     slug: str,
@@ -320,19 +351,11 @@ def _build_header(
 ) -> list[str]:
     """页面头部。多份来源（v1/v2）的答卷会按时间统一倒序交错列出。"""
     lines: list[str] = [
-        "---\n",
-        f'title: "{name}{" (已归档)" if archived else ""}"\n',
-        f'slug: "{slug}"\n',
+        _frontmatter(name, slug, archived, aliases),
+        "> 本页面内容来源于问卷，仅供参考。\n\n",
+        "> 数据来源：\n\n",
+        '{{% details title="展开" %}}\n\n',  # See `UPSTREAM:`
     ]
-    if aliases:
-        lines.append("aliases:\n")
-        for a in aliases:
-            lines.append(f"  - {a}\n")
-    lines.append(f"description: 来自 colleges.chat 的{name} 问卷调查信息\n")
-    lines.append("---\n\n")
-    lines.append("> 本页面内容来源于问卷，仅供参考。\n\n")
-    lines.append("> 数据来源：\n\n")
-    lines.append('{{% details title="展开" %}}\n\n')  # See `UPSTREAM:`
     ordered = sorted(
         (
             (resp, source.meta_q_nums, source.enroll_by_num)
@@ -448,26 +471,24 @@ def render_combined_markdown(
     )
     v1_label = f"v1 ({len(v1_responses)} 份)"
     v2_label = f"v2 ({len(v2_responses)} 份)"
-    lines.extend(
-        [
-            "{{< tabs >}}\n\n",
-            # shortcode 保持字面量，只把变量拼进去：
-            # f-string 会折叠 {{，% 格式化又要把 % 写成 %%，两头都不划算
-            '{{% tab "' + v1_label + '" %}}\n\n',
-            *render_university_body(
-                v1_responses, v1_questions, V1_UNI_Q_NUM, format_answer_legacy
+    lines.append(
+        _TABS_TEMPLATE.substitute(
+            v1_label=v1_label,
+            v1_body="".join(
+                render_university_body(
+                    v1_responses, v1_questions, V1_UNI_Q_NUM, format_answer_legacy
+                )
             ),
-            "\n{{% /tab %}}\n\n",
-            '{{% tab "' + v2_label + '" %}}\n\n',
-            *render_university_body(
-                v2_responses,
-                v2_questions,
-                V2_UNI_Q_NUM,
-                format_answer_new,
-                meta_q_nums=V2_META_Q_NUMS,
+            v2_label=v2_label,
+            v2_body="".join(
+                render_university_body(
+                    v2_responses,
+                    v2_questions,
+                    V2_UNI_Q_NUM,
+                    format_answer_new,
+                    meta_q_nums=V2_META_Q_NUMS,
+                )
             ),
-            "\n{{% /tab %}}\n\n",
-            "{{< /tabs >}}\n",
-        ]
+        )
     )
     return "".join(lines)
