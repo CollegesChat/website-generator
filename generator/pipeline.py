@@ -204,8 +204,8 @@ def replay_old_slugs(names: Iterable[str]) -> dict[str, str]:
 
 def build_archived_cross_aliases(
     filename_map: FileNameMap,
-    active_names: set[str],
-    archived_names: set[str],
+    active_names: Iterable[str],
+    archived_names: Iterable[str],
 ) -> dict[str, list[str]]:
     """为只存在于归档区的学校补旧 active URL 的跳转 alias。
 
@@ -214,7 +214,7 @@ def build_archived_cross_aliases(
     集合），这里覆盖三种可能来源：当前 slug、无声调 base、全量旧算法 slug；
     已被真实页面或其它 alias 占用的路径跳过。
     """
-    all_names = active_names | archived_names
+    all_names = set(active_names) | set(archived_names)
     union_old = replay_old_slugs(all_names)
     active_old = replay_old_slugs(active_names)
     archived_old = replay_old_slugs(archived_names)
@@ -235,7 +235,7 @@ def build_archived_cross_aliases(
     }
 
     cross: dict[str, list[str]] = {}
-    for name in sorted(archived_names - active_names):
+    for name in sorted(set(archived_names) - set(active_names)):
         base = make_pinyin_slug(FILENAME_PREPROCESS.sub("", name))
         candidates = [
             f"/universities/{filename_map[name]}/",
@@ -255,16 +255,16 @@ def build_archived_cross_aliases(
 
 def build_legacy_aliases(
     filename_map: FileNameMap,
-    active_names: set[str],
-    archived_names: set[str],
+    active_names: list[str],
+    archived_names: list[str],
     active_old: dict[str, str],
     archived_old: dict[str, str],
     cross_aliases: dict[str, list[str]],
 ) -> dict[str, list[str]]:
     """旧站用 text-unidecode slug；只为未被真实页面或 alias 占用的路径补跳转。
 
-    旧站的 active/archived 各自独立计数，后缀按分区重放；占用集合跨分区共享，
-    避免 alias 打到另一区的真实页面。
+    后缀按 v1.csv 首次出现顺序重放（旧站 FilenameMap 惰性计数）；占用集合跨分区
+    共享，避免 alias 打到另一区的真实页面。
     """
     occupied = {f"/universities/{filename_map[n]}/" for n in active_names}
     occupied |= {f"/archived/universities/{filename_map[n]}/" for n in archived_names}
@@ -285,7 +285,7 @@ def build_legacy_aliases(
         (archived_names, "/archived/universities"),
     ):
         counters: dict[str, int] = {}
-        for name in sorted(names):
+        for name in names:
             base = make_legacy_slug(name)
             count = counters.get(base, 0) + 1
             counters[base] = count
@@ -433,9 +433,14 @@ def build_university_pages(
 
     # 两个分区共用一套 slug：同音消歧只看全量校名，避免同一学校在两区的
     # slug 不一致；旧 slug 仍按分区各自重放，保证 alias 指向该区历史 URL。
-    active_names = {sanitize_filename(n) for n in set(v1_active) | set(v2_active)}
-    archived_names = {sanitize_filename(n) for n in set(v1_archived) | set(v2_archived)}
-    filename_map = FileNameMap(active_names | archived_names)
+    active_names = list(
+        dict.fromkeys(sanitize_filename(n) for n in (*v1_active, *v2_active))
+    )
+    archived_names = list(
+        dict.fromkeys(sanitize_filename(n) for n in (*v1_archived, *v2_archived))
+    )
+    # 同名校在两区都出现时会重复，去重避免 FileNameMap 把自身当成同音冲突而全标调
+    filename_map = FileNameMap(dict.fromkeys([*active_names, *archived_names]))
     active_old = replay_old_slugs(active_names)
     archived_old = replay_old_slugs(archived_names)
     cross_aliases = build_archived_cross_aliases(
