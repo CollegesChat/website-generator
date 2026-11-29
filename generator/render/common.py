@@ -117,6 +117,14 @@ def _small_shortcode(text: str, cls: str | None = None) -> str:
     return open_tag + _html_escape(text) + "{{< /small >}}"
 
 
+def _details_title(text: str) -> str:
+    return re.sub(r'["\r\n]', "", text)
+
+
+def _details_open(title: str, count: int) -> str:
+    return '{{< details title="' + f"{_details_title(title)} x {count}" + '" >}}\n\n'
+
+
 # details 内列表续行缩进；顶层列表用 _indent_multiline 默认的 \t
 _LIST_INDENT = "    "
 
@@ -202,31 +210,36 @@ def _render_details(
     summary: str, entries: list[_ResponseEntry], opt_prompt: str | None
 ) -> list[str]:
     count = len(entries)
-    escaped = _markdown_escape(summary)
-    title_escaped = re.sub(r'["\r\n]', "", escaped)
     lines = [
         # UPSTREAM: https://github.com/alex-shpak/hugo-book/issues/830
-        '- {{< details title="' + f"{title_escaped} x {count}" + '" >}}\n\n'
+        "- " + _details_open(_markdown_escape(summary), count)
     ]
     if opt_prompt:
         lines.append(f"  {_small_shortcode(opt_prompt, 'additional-text-prompt')}\n")
     no_detail_nums: list[str] = []
-    detail_lines: list[str] = []
+    # 有附加文本的按文本分组（保持首次出现顺序），重复文本再折一层 details。
+    detail_groups: dict[str, list[str]] = {}
     for entry in entries:
+        label = _answer_label(entry.num)
         if entry.detail:
-            escaped_detail = _markdown_escape(entry.detail)
-            detail_lines.append(
-                f"  - {_answer_label(entry.num)}: "
-                f"{_indent_multiline(escaped_detail, _LIST_INDENT)}"
-            )
+            detail_groups.setdefault(entry.detail, []).append(label)
         else:
-            no_detail_nums.append(_answer_label(entry.num))
+            no_detail_nums.append(label)
     if no_detail_nums:
         lines.append("  " + " ".join(no_detail_nums) + "\n")
-    if no_detail_nums and detail_lines:
+    if no_detail_nums and detail_groups:
         lines.append("\n  ---\n")
-    for dl in detail_lines:
-        lines.append(dl + "\n")
+    for detail_text, nums in detail_groups.items():
+        escaped_detail = _markdown_escape(detail_text)
+        if len(nums) > 1:
+            lines.append("  - " + _details_open(escaped_detail, len(nums)))
+            lines.append("    " + " ".join(nums) + "\n")
+            lines.append("\n    {{< /details >}}\n")
+        else:
+            lines.append(
+                f"  - {nums[0]}: "
+                f"{_indent_multiline(escaped_detail, _LIST_INDENT)}\n"
+            )
     lines.append("\n  {{< /details >}}\n")
     return lines
 
