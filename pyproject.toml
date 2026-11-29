@@ -11,7 +11,6 @@ dependencies = [
     "pypinyin>=0.55.0",
     "python-slugify>=8.0.4",
     "regex>=2026.7.19",
-    "rich>=13.0.0",
     "wenjuanxing-parser>=0.5.0",
     "zhconv>=1.4.3",
 ]
