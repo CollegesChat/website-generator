@@ -8,7 +8,7 @@ from html import escape
 from itertools import accumulate
 from pathlib import Path
 from string import Template
-from typing import cast
+from typing import Literal, cast
 from zoneinfo import ZoneInfo
 
 from loguru import logger
@@ -82,6 +82,7 @@ class HeaderSource:
     enroll_by_num 是「答题序号 -> 入学时间」映射，为空表示本批次无入学时间。
     """
 
+    version: Literal["v1", "v2"]
     responses: list[QuestionnaireResponse]
     meta_q_nums: Sequence[int] = ()
     enroll_by_num: dict[int, str] | None = None
@@ -300,6 +301,7 @@ def render_university_markdown(
     uni_q_num: int,
     format_fn: FormatFn,
     *,
+    version: Literal["v1", "v2"],
     meta_q_nums: Sequence[int] = (),
     enroll_by_num: dict[int, str] | None = None,
     aliases: Sequence[str] = (),
@@ -308,7 +310,7 @@ def render_university_markdown(
         name,
         slug,
         archived,
-        [HeaderSource(responses, meta_q_nums, enroll_by_num)],
+        [HeaderSource(version, responses, meta_q_nums, enroll_by_num)],
         aliases=aliases,
     )
     lines.extend(
@@ -366,51 +368,57 @@ def _build_header(
     *,
     aliases: Sequence[str] = (),
 ) -> list[str]:
-    """页面头部。多份来源（v1/v2）的答卷会按时间统一倒序交错列出。"""
+    """页面头部。v1/v2 各一个 details（顺序与 tabs 一致），组内按时间倒序。"""
     lines: list[str] = [
         _frontmatter(name, slug, archived, aliases),
         "> 本页面内容来源于问卷，仅供参考。\n\n",
         "> 数据来源：\n\n",
-        '{{% details title="展开" %}}\n\n',  # See `UPSTREAM:`
     ]
-    ordered = sorted(
-        (
-            (resp, source.meta_q_nums, source.enroll_by_num)
-            for source in sources
-            for resp in source.responses
-        ),
-        key=lambda t: _answer_time(t[0]),
-        reverse=True,
-    )
-    for resp, meta_q_nums, enroll_by_num in ordered:
-        if resp.metadata is None:
+    for version in ("v1", "v2"):
+        ordered = sorted(
+            (
+                (resp, source.meta_q_nums, source.enroll_by_num)
+                for source in sources
+                if source.version == version
+                for resp in source.responses
+                if resp.metadata is not None
+            ),
+            key=lambda t: _answer_time(t[0]),
+            reverse=True,
+        )
+        if not ordered:
             continue
-        meta_parts: list[str] = []
-        if enroll_by_num and resp.metadata.num in enroll_by_num:
-            # 源列是纯年份（如 2021年），补「入学」才不被误读成答卷日期的一部分
-            meta_parts.append(f"{enroll_by_num[resp.metadata.num]}入学")
-        for q_num in meta_q_nums:
-            value = resp.answers[q_num].value
-            # Q3 第 3 空为性别，归一化（不愿透露/括号/同义词等）
-            if q_num == 3 and isinstance(value, list) and len(value) >= 3:
-                g = value[2]
-                if isinstance(g, str):
-                    value = cast(
-                        AnswerValue, [*value[:2], normalize_gender(g), *value[3:]]
-                    )
-            text = _format_meta_value(value)
-            if text:
-                meta_parts.append(text)
-        meta_str = ", ".join(meta_parts)
-        nickname = _format_meta_value(resp.answers[NICKNAME_NUM].value)
-        # v1 的昵称位（Q1 单选）存的是选项序号，不是真实昵称
-        has_real_nickname = nickname not in V1_NICKNAME_CHOICES
-        if not is_anonymous_nickname(nickname) and has_real_nickname:
-            meta_str += '{{< nickname ",' + _markdown_escape(nickname) + '" >}}'
-        num_label = _answer_label(resp.metadata.num)
-        suffix = f": {meta_str}" if meta_str else ""
-        lines.append(f"- {num_label} ({resp.metadata.answer_date:%Y年%m月}){suffix}\n")
-    lines.append("\n{{% /details %}}\n\n")
+        # See `UPSTREAM:`
+        lines.append('{{% details title="数据来源" class="source-' + version + '" %}}\n\n')
+        for resp, meta_q_nums, enroll_by_num in ordered:
+            meta_parts: list[str] = []
+            if enroll_by_num and resp.metadata.num in enroll_by_num:
+                # 源列是纯年份（如 2021年），补「入学」才不被误读成答卷日期的一部分
+                meta_parts.append(f"{enroll_by_num[resp.metadata.num]}入学")
+            for q_num in meta_q_nums:
+                value = resp.answers[q_num].value
+                # Q3 第 3 空为性别，归一化（不愿透露/括号/同义词等）
+                if q_num == 3 and isinstance(value, list) and len(value) >= 3:
+                    g = value[2]
+                    if isinstance(g, str):
+                        value = cast(
+                            AnswerValue, [*value[:2], normalize_gender(g), *value[3:]]
+                        )
+                text = _format_meta_value(value)
+                if text:
+                    meta_parts.append(text)
+            meta_str = ", ".join(meta_parts)
+            nickname = _format_meta_value(resp.answers[NICKNAME_NUM].value)
+            # v1 的昵称位（Q1 单选）存的是选项序号，不是真实昵称
+            has_real_nickname = nickname not in V1_NICKNAME_CHOICES
+            if not is_anonymous_nickname(nickname) and has_real_nickname:
+                meta_str += '{{< nickname ",' + _markdown_escape(nickname) + '" >}}'
+            num_label = _answer_label(resp.metadata.num)
+            suffix = f": {meta_str}" if meta_str else ""
+            lines.append(
+                f"- {num_label} ({resp.metadata.answer_date:%Y年%m月}){suffix}\n"
+            )
+        lines.append("\n{{% /details %}}\n\n")
     return lines
 
 
@@ -435,6 +443,7 @@ def render_combined_markdown(
     from .new import V2_META_Q_NUMS, format_answer_new
 
     def _single_version(
+        version: Literal["v1", "v2"],
         responses: list[QuestionnaireResponse],
         questions: Questionnaire,
         uni_q_num: int,
@@ -450,6 +459,7 @@ def render_combined_markdown(
             archived,
             uni_q_num,
             fmt,
+            version=version,
             meta_q_nums=meta,
             enroll_by_num=enroll,
             aliases=aliases,
@@ -461,6 +471,7 @@ def render_combined_markdown(
                 f"{name}: 缺少 v2 问卷定义，忽略 {len(v2_responses)} 份 v2 答卷"
             )
         return _single_version(
+            "v1",
             v1_responses,
             v1_questions,
             V1_UNI_Q_NUM,
@@ -469,6 +480,7 @@ def render_combined_markdown(
         )
     if not v1_responses:
         return _single_version(
+            "v2",
             v2_responses,
             v2_questions,
             V2_UNI_Q_NUM,
@@ -481,8 +493,8 @@ def render_combined_markdown(
         slug,
         archived,
         [
-            HeaderSource(v2_responses, V2_META_Q_NUMS),
-            HeaderSource(v1_responses, (), v1_enroll),
+            HeaderSource("v2", v2_responses, V2_META_Q_NUMS),
+            HeaderSource("v1", v1_responses, (), v1_enroll),
         ],
         aliases=aliases,
     )
