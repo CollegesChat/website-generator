@@ -51,6 +51,10 @@ _TABS_TEMPLATE = Template(
     "{{< /tabs >}}\n"
 )
 
+_SMALL_TEMPLATE = Template("{{< small$cls >}}$text{{< /small >}}")
+_DETAILS_TEMPLATE = Template('{{< details title="$title x $count" >}}\n\n')
+_NICKNAME_TEMPLATE = Template('{{< nickname ",$name" >}}')
+
 
 def _answer_time(resp: QuestionnaireResponse) -> datetime:
     """答卷时间，统一成带时区后再比较（v1 元数据是 naive，v2 是 Asia/Shanghai）。"""
@@ -114,8 +118,9 @@ def _html_escape(text: str) -> str:
 
 
 def _small_shortcode(text: str, cls: str | None = None) -> str:
-    open_tag = "{{< small" + (f' "{cls}"' if cls else "") + " >}}"
-    return open_tag + _html_escape(text) + "{{< /small >}}"
+    return _SMALL_TEMPLATE.substitute(
+        cls=f' "{cls}"' if cls else "", text=_html_escape(text)
+    )
 
 
 def _details_title(text: str) -> str:
@@ -123,7 +128,7 @@ def _details_title(text: str) -> str:
 
 
 def _details_open(title: str, count: int) -> str:
-    return '{{< details title="' + f"{_details_title(title)} x {count}" + '" >}}\n\n'
+    return _DETAILS_TEMPLATE.substitute(title=_details_title(title), count=count)
 
 
 # details 内列表续行缩进；顶层列表用 _indent_multiline 默认的 \t
@@ -412,7 +417,9 @@ def _build_header(
             # v1 的昵称位（Q1 单选）存的是选项序号，不是真实昵称
             has_real_nickname = nickname not in V1_NICKNAME_CHOICES
             if not is_anonymous_nickname(nickname) and has_real_nickname:
-                meta_str += '{{< nickname ",' + _markdown_escape(nickname) + '" >}}'
+                meta_str += _NICKNAME_TEMPLATE.substitute(
+                    name=_markdown_escape(nickname)
+                )
             num_label = _answer_label(resp.metadata.num)
             suffix = f": {meta_str}" if meta_str else ""
             lines.append(
