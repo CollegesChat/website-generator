@@ -376,9 +376,9 @@ def _build_header(
     """页面头部。v1/v2 各一个 details（顺序与 tabs 一致），组内按时间倒序。"""
     lines: list[str] = [
         _frontmatter(name, slug, archived, aliases),
-        "> 本页面内容来源于问卷，仅供参考。\n\n",
-        "> 数据来源：\n\n",
-    ]
+        '> 本页面内容来源于问卷，仅供参考，请自行确定信息准确性和真实性。\n\n',
+        f'> 若您发现回答中存在答非所问或胡言乱语，右键{_small_shortcode("（电脑）")}／长按{_small_shortcode("（手机）")}反馈\n\n',
+    ]  # FIXME: 樣式有點醜
     for version in ("v1", "v2"):
         ordered = sorted(
             (
