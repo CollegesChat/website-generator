@@ -382,11 +382,11 @@ def _build_header(
     for version in ("v1", "v2"):
         ordered = sorted(
             (
-                (resp, source.meta_q_nums, source.enroll_by_num)
+                (resp, meta, source.meta_q_nums, source.enroll_by_num)
                 for source in sources
                 if source.version == version
                 for resp in source.responses
-                if resp.metadata is not None
+                if (meta := resp.metadata) is not None
             ),
             key=lambda t: _answer_time(t[0]),
             reverse=True,
@@ -395,11 +395,11 @@ def _build_header(
             continue
         # See `UPSTREAM:`
         lines.append('{{% details title="数据来源" class="source-' + version + '" %}}\n\n')
-        for resp, meta_q_nums, enroll_by_num in ordered:
+        for resp, meta, meta_q_nums, enroll_by_num in ordered:
             meta_parts: list[str] = []
-            if enroll_by_num and resp.metadata.num in enroll_by_num:
+            if enroll_by_num and meta.num in enroll_by_num:
                 # 源列是纯年份（如 2021年），补「入学」才不被误读成答卷日期的一部分
-                meta_parts.append(f"{enroll_by_num[resp.metadata.num]}入学")
+                meta_parts.append(f"{enroll_by_num[meta.num]}入学")
             for q_num in meta_q_nums:
                 value = resp.answers[q_num].value
                 # Q3 第 3 空为性别，归一化（不愿透露/括号/同义词等）
@@ -420,11 +420,9 @@ def _build_header(
                 meta_str += _NICKNAME_TEMPLATE.substitute(
                     name=_markdown_escape(nickname)
                 )
-            num_label = _answer_label(resp.metadata.num)
+            num_label = _answer_label(meta.num)
             suffix = f": {meta_str}" if meta_str else ""
-            lines.append(
-                f"- {num_label} ({resp.metadata.answer_date:%Y年%m月}){suffix}\n"
-            )
+            lines.append(f"- {num_label} ({meta.answer_date:%Y年%m月}){suffix}\n")
         lines.append("\n{{% /details %}}\n\n")
     return lines
 
